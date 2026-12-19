@@ -31,7 +31,7 @@ body {
 
 #setup-screen {
   display: flex; flex-direction: column; width: 100%; max-width: 900px;
-  padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(36px + env(safe-area-inset-bottom));
   gap: 16px; overflow-y: auto; height: 100dvh;
   -webkit-overflow-scrolling: touch;
 }
@@ -89,6 +89,55 @@ input[type="text"]:focus, textarea:focus {
 .btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
 .saved-status { font-size: 12px; color: var(--highlight-text); }
 
+/* Saved Sessions List */
+.saved-section {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.saved-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.saved-section-title { font-size: 14px; font-weight: 600; color: var(--text); }
+.saved-list { display: flex; flex-direction: column; gap: 8px; }
+.saved-card {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.saved-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+.saved-card-title { font-size: 13px; font-weight: 600; color: var(--text); word-break: break-all; }
+.saved-card-meta { font-size: 11px; color: var(--muted); }
+.saved-card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn-sm {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.btn-sm.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn-sm.danger { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); }
+
 #player-screen {
   display: none;
   flex-direction: row;
@@ -108,7 +157,7 @@ input[type="text"]:focus, textarea:focus {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   overflow-y: auto;
 }
 
@@ -160,21 +209,24 @@ input[type="text"]:focus, textarea:focus {
   touch-action: manipulation;
 }
 .tag.active, .tag:hover { background: var(--accent); color: white; border-color: var(--accent); }
-.delay-controls { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
-.delay-btn-group { display: flex; gap: 8px; align-items: center; }
-.delay-btn {
+.row-controls {
+  display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+}
+.btn-group { display: flex; gap: 6px; align-items: center; }
+.mini-ctrl-btn {
   background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
-  padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; transition: 0.2s;
+  padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; transition: 0.2s;
   touch-action: manipulation;
 }
-.delay-btn:hover { border-color: var(--accent); }
-.delay-val { font-size: 13px; font-weight: 600; width: 48px; text-align: center; }
+.mini-ctrl-btn:hover { border-color: var(--accent); }
+.ctrl-val { font-size: 13px; font-weight: 600; min-width: 48px; text-align: center; }
 
 .transcript-header {
-  display: flex; justify-content: space-between; align-items: center;
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
   color: var(--muted); font-size: 13px; padding: 2px 4px;
-  flex-shrink: 0;
+  flex-shrink: 0; flex-wrap: wrap;
 }
+.header-actions { display: flex; gap: 6px; align-items: center; }
 .btn-mini {
   background: var(--panel); border: 1px solid var(--border); color: var(--text);
   padding: 5px 11px; border-radius: 8px; cursor: pointer; font-size: 12px;
@@ -285,6 +337,11 @@ rt {
   <h1>🎬 YouTube Transcript Player</h1>
 
   <div class="input-group">
+    <label>Session Title (Saved List ထဲတွင် မှတ်ရန် - Optional)</label>
+    <input type="text" id="session-title" placeholder="ဥပမာ - AWS Ramen Video">
+  </div>
+
+  <div class="input-group">
     <label>Transcript + Translation JSON File Path (သို့မဟုတ် File ရွေးပါ)</label>
     <input type="text" id="json-path" value="./transcript.json" placeholder="./transcript.json">
     <span class="hint">Local server သို့မဟုတ် GitHub Pages ပေါ်မှာ path မှ ဖတ်ယူမည်။ File Picker သို့မဟုတ် အောက်က JSON Paste box ကိုလည်း သုံးနိုင်ပါသည်။</span>
@@ -310,8 +367,16 @@ rt {
 
   <div class="setup-actions">
     <button class="btn-main" id="btn-start">Start Player</button>
-    <button class="btn-secondary" id="btn-resume" disabled>Resume Last Saved</button>
-    <button class="btn-secondary" id="btn-clear-saved" disabled>Clear Saved</button>
+    <button class="btn-secondary" id="btn-save-only">Save to List</button>
+    <button class="btn-secondary" id="btn-resume" disabled>Resume Last</button>
+  </div>
+
+  <div class="saved-section">
+    <div class="saved-section-header">
+      <span class="saved-section-title">📚 Saved Sessions List</span>
+      <button class="btn-sm danger" id="btn-clear-all-saved">Clear All</button>
+    </div>
+    <div class="saved-list" id="saved-list"></div>
   </div>
 </div>
 
@@ -334,12 +399,23 @@ rt {
         <div class="tag active" id="toggle-mm">Show/Hide MM</div>
         <div class="tag active" id="toggle-highlight">Auto Highlight</div>
       </div>
-      <div class="delay-controls">
+
+      <div class="row-controls">
         <span class="hint">Subtitle Delay</span>
-        <div class="delay-btn-group">
-          <button class="delay-btn" id="btn-delay-minus">- 0.5s</button>
-          <span class="delay-val" id="delay-val">0.0s</span>
-          <button class="delay-btn" id="btn-delay-plus">+ 0.5s</button>
+        <div class="btn-group">
+          <button class="mini-ctrl-btn" id="btn-delay-minus">- 0.5s</button>
+          <span class="ctrl-val" id="delay-val">0.0s</span>
+          <button class="mini-ctrl-btn" id="btn-delay-plus">+ 0.5s</button>
+        </div>
+      </div>
+
+      <div class="row-controls">
+        <span class="hint">Pointer Speed</span>
+        <div class="btn-group">
+          <button class="mini-ctrl-btn" id="btn-speed-minus">- 0.1x</button>
+          <span class="ctrl-val" id="speed-val">1.0x</span>
+          <button class="mini-ctrl-btn" id="btn-speed-plus">+ 0.1x</button>
+          <button class="mini-ctrl-btn" id="btn-speed-reset">Reset</button>
         </div>
       </div>
     </div>
@@ -348,20 +424,28 @@ rt {
   <div class="right-pane">
     <div class="transcript-header">
       <span id="progress-text">0 / 0</span>
-      <button class="btn-mini" id="btn-back-setup">Change JSON</button>
+      <div class="header-actions">
+        <button class="btn-mini" id="btn-save-current">Save</button>
+        <button class="btn-mini" id="btn-back-setup">Saved List / Change</button>
+      </div>
     </div>
     <div class="transcript-list" id="transcript-list"></div>
   </div>
 </div>
 
 <script>
-const STORAGE_KEY = 'yt_transcript_player_last_session_v1';
+const SESSIONS_KEY = 'yt_transcript_player_sessions_v1';
+const LAST_ID_KEY = 'yt_transcript_player_last_id_v1';
 
 let ytPlayer;
 let cues = [];
 let activeCueIndex = -1;
 let pollingTimer = null;
 let delayOffset = 0;
+let pointerSpeed = 1.0;
+let currentSessionId = null;
+let currentJsonData = null;
+let currentVideoUrl = '';
 let showText = true;
 let showFurigana = true;
 let showMm = true;
@@ -492,58 +576,125 @@ function normalizeCues(data) {
   });
 }
 
-function readSavedSession() {
+function readSessions() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !parsed.jsonData) return null;
-    return parsed;
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    if (!raw) return [];
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
   } catch (_) {
-    return null;
+    return [];
   }
 }
 
-function saveSession(jsonData, videoUrl) {
+function writeSessions(sessions) {
   try {
-    const payload = {
-      savedAt: new Date().toISOString(),
-      videoUrl: videoUrl || '',
-      delayOffset,
-      jsonData
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    syncSavedUi();
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions));
   } catch (_) {}
 }
 
-function clearSavedSession() {
-  try {
-    localStorage.removeItem(STORAGE_KEY);
-  } catch (_) {}
-  syncSavedUi();
+function upsertSession({ id = null, title = '', videoUrl = '', jsonData = null, delay = 0, speed = 1.0 }) {
+  const sessions = readSessions();
+  const vidId = getYouTubeId(videoUrl || (jsonData && jsonData.youtubeUrl) || '');
+  const cueCount = Array.isArray(jsonData)
+    ? jsonData.length
+    : (jsonData && Array.isArray(jsonData.cues) ? jsonData.cues.length : 0);
+
+  const existingIndex = id
+    ? sessions.findIndex(s => s.id === id)
+    : sessions.findIndex(s => s.videoId && vidId && s.videoId === vidId && s.title === title);
+
+  const sessionId = existingIndex >= 0 ? sessions[existingIndex].id : (id || `sess_${Date.now()}`);
+  const finalTitle = (title || '').trim()
+    || (jsonData && jsonData.title)
+    || (vidId ? `YT ${vidId}` : `Session ${sessions.length + 1}`);
+
+  const record = {
+    id: sessionId,
+    title: finalTitle,
+    videoUrl: videoUrl || (jsonData && jsonData.youtubeUrl) || '',
+    videoId: vidId,
+    cueCount,
+    delayOffset: Number(delay) || 0,
+    pointerSpeed: Number(speed) || 1.0,
+    updatedAt: new Date().toISOString(),
+    jsonData
+  };
+
+  if (existingIndex >= 0) sessions[existingIndex] = record;
+  else sessions.unshift(record);
+
+  writeSessions(sessions);
+  try { localStorage.setItem(LAST_ID_KEY, sessionId); } catch (_) {}
+  currentSessionId = sessionId;
+  renderSavedList();
+  return record;
 }
 
-function syncSavedUi() {
-  const saved = readSavedSession();
+function deleteSession(id) {
+  const sessions = readSessions().filter(s => s.id !== id);
+  writeSessions(sessions);
+  try {
+    if (localStorage.getItem(LAST_ID_KEY) === id) {
+      localStorage.removeItem(LAST_ID_KEY);
+    }
+  } catch (_) {}
+  if (currentSessionId === id) currentSessionId = null;
+  renderSavedList();
+}
+
+function clearAllSessions() {
+  writeSessions([]);
+  try { localStorage.removeItem(LAST_ID_KEY); } catch (_) {}
+  currentSessionId = null;
+  renderSavedList();
+}
+
+function getLastSession() {
+  const sessions = readSessions();
+  if (sessions.length === 0) return null;
+  let lastId = null;
+  try { lastId = localStorage.getItem(LAST_ID_KEY); } catch (_) {}
+  return sessions.find(s => s.id === lastId) || sessions[0];
+}
+
+function renderSavedList() {
+  const listEl = document.getElementById('saved-list');
   const statusEl = document.getElementById('saved-status');
   const resumeBtn = document.getElementById('btn-resume');
-  const clearBtn = document.getElementById('btn-clear-saved');
+  const sessions = readSessions();
 
-  if (!saved) {
+  listEl.innerHTML = '';
+  if (sessions.length === 0) {
     statusEl.textContent = '';
     resumeBtn.disabled = true;
-    clearBtn.disabled = true;
+    listEl.innerHTML = '<div class="hint">သိမ်းထားတဲ့ Session မရှိသေးပါ။</div>';
     return;
   }
 
-  const count = Array.isArray(saved.jsonData)
-    ? saved.jsonData.length
-    : (saved.jsonData.cues ? saved.jsonData.cues.length : 0);
-  const timeText = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : '';
-  statusEl.textContent = `Saved session available (${count} cues${timeText ? ` · ${timeText}` : ''})`;
   resumeBtn.disabled = false;
-  clearBtn.disabled = false;
+  statusEl.textContent = `Saved sessions: ${sessions.length} ခု`;
+
+  sessions.forEach((s) => {
+    const card = document.createElement('div');
+    card.className = 'saved-card';
+    const dt = s.updatedAt ? new Date(s.updatedAt).toLocaleString() : '';
+    card.innerHTML = `
+      <div class="saved-card-top">
+        <div>
+          <div class="saved-card-title">${escapeHtml(s.title)}</div>
+          <div class="saved-card-meta">${s.cueCount || 0} cues · Speed ${Number(s.pointerSpeed || 1).toFixed(1)}x · Delay ${Number(s.delayOffset || 0).toFixed(1)}s${dt ? ` · ${escapeHtml(dt)}` : ''}</div>
+          <div class="saved-card-meta">${escapeHtml(s.videoUrl || '')}</div>
+        </div>
+      </div>
+      <div class="saved-card-actions">
+        <button class="btn-sm primary" data-action="load" data-id="${escapeHtml(s.id)}">Load & Play</button>
+        <button class="btn-sm" data-action="fill" data-id="${escapeHtml(s.id)}">Fill Form</button>
+        <button class="btn-sm danger" data-action="delete" data-id="${escapeHtml(s.id)}">Delete</button>
+      </div>
+    `;
+    listEl.appendChild(card);
+  });
 }
 
 async function loadJsonSource() {
@@ -634,8 +785,9 @@ function updateCueHighlight(cueIndex, adjustedTime) {
     }
 
     const cue = cues[idx];
-    const duration = Math.max(0.2, cue.end - cue.start);
-    const ratio = Math.min(1, Math.max(0, (adjustedTime - cue.start) / duration));
+    const baseDuration = Math.max(0.2, cue.end - cue.start);
+    const effectiveDuration = Math.max(0.2, baseDuration / Math.max(0.1, pointerSpeed));
+    const ratio = Math.min(1, Math.max(0, (adjustedTime - cue.start) / effectiveDuration));
 
     let currentUnitIdx = -1;
     cue.units.forEach((unit, uIdx) => {
@@ -691,9 +843,10 @@ function updateUI() {
   updateCueHighlight(activeCueIndex, adjustedTime);
 }
 
-function updateProgress() {
+function updateProgress(errorCode = null) {
   const prog = document.getElementById('progress-text');
-  prog.textContent = `${activeCueIndex >= 0 ? activeCueIndex + 1 : 0} / ${cues.length}`;
+  const base = `${activeCueIndex >= 0 ? activeCueIndex + 1 : 0} / ${cues.length}`;
+  prog.textContent = errorCode !== null ? `YT Error: ${errorCode} · ${base}` : base;
 }
 
 function jumpToCue(sec) {
@@ -703,10 +856,22 @@ function jumpToCue(sec) {
   }
 }
 
-function startWithData(jsonData, overrideUrl = '', initialDelay = 0) {
+function persistCurrentSession() {
+  if (!currentJsonData) return;
+  upsertSession({
+    id: currentSessionId,
+    title: document.getElementById('session-title').value,
+    videoUrl: currentVideoUrl,
+    jsonData: currentJsonData,
+    delay: delayOffset,
+    speed: pointerSpeed
+  });
+}
+
+function startWithSession(session) {
   clearError();
-  const inputUrl = (overrideUrl || document.getElementById('yt-url').value || '').trim();
-  const videoUrl = inputUrl || jsonData.youtubeUrl || '';
+  const jsonData = session.jsonData;
+  const videoUrl = (session.videoUrl || (jsonData && jsonData.youtubeUrl) || '').trim();
   const videoId = getYouTubeId(videoUrl);
 
   if (!videoId) {
@@ -720,12 +885,26 @@ function startWithData(jsonData, overrideUrl = '', initialDelay = 0) {
     return;
   }
 
+  currentSessionId = session.id || null;
+  currentJsonData = jsonData;
+  currentVideoUrl = videoUrl;
   activeCueIndex = -1;
-  delayOffset = Number(initialDelay) || 0;
+  delayOffset = Number(session.delayOffset) || 0;
+  pointerSpeed = Number(session.pointerSpeed) || 1.0;
+
   document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
+  document.getElementById('speed-val').textContent = pointerSpeed.toFixed(1) + 'x';
+  document.getElementById('session-title').value = session.title || '';
   document.getElementById('yt-url').value = videoUrl;
 
-  saveSession(jsonData, videoUrl);
+  upsertSession({
+    id: currentSessionId,
+    title: session.title,
+    videoUrl,
+    jsonData,
+    delay: delayOffset,
+    speed: pointerSpeed
+  });
 
   document.getElementById('setup-screen').style.display = 'none';
   document.getElementById('player-screen').style.display = 'flex';
@@ -738,23 +917,74 @@ document.getElementById('btn-start').addEventListener('click', async () => {
   clearError();
   try {
     const jsonData = await loadJsonSource();
-    startWithData(jsonData);
+    const inputUrl = document.getElementById('yt-url').value.trim();
+    const title = document.getElementById('session-title').value.trim();
+    startWithSession({
+      id: null,
+      title,
+      videoUrl: inputUrl || jsonData.youtubeUrl || '',
+      jsonData,
+      delayOffset,
+      pointerSpeed
+    });
   } catch (err) {
     showError(err.message || 'Start လုပ်မရပါ။ JSON format ကို ပြန်စစ်ပေးပါ။');
   }
 });
 
-document.getElementById('btn-resume').addEventListener('click', () => {
+document.getElementById('btn-save-only').addEventListener('click', async () => {
   clearError();
-  const saved = readSavedSession();
-  if (!saved) return;
-  document.getElementById('json-paste').value = JSON.stringify(saved.jsonData, null, 2);
-  startWithData(saved.jsonData, saved.videoUrl, saved.delayOffset);
+  try {
+    const jsonData = await loadJsonSource();
+    const inputUrl = document.getElementById('yt-url').value.trim();
+    const title = document.getElementById('session-title').value.trim();
+    upsertSession({
+      title,
+      videoUrl: inputUrl || jsonData.youtubeUrl || '',
+      jsonData,
+      delay: delayOffset,
+      speed: pointerSpeed
+    });
+  } catch (err) {
+    showError(err.message || 'Save လုပ်မရပါ။');
+  }
 });
 
-document.getElementById('btn-clear-saved').addEventListener('click', () => {
-  clearError();
-  clearSavedSession();
+document.getElementById('btn-resume').addEventListener('click', () => {
+  const last = getLastSession();
+  if (!last) return;
+  document.getElementById('json-paste').value = JSON.stringify(last.jsonData, null, 2);
+  startWithSession(last);
+});
+
+document.getElementById('btn-clear-all-saved').addEventListener('click', () => {
+  clearAllSessions();
+});
+
+document.getElementById('saved-list').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-action]');
+  if (!btn) return;
+  const action = btn.dataset.action;
+  const id = btn.dataset.id;
+  const session = readSessions().find(s => s.id === id);
+  if (!session) return;
+
+  if (action === 'load') {
+    document.getElementById('json-paste').value = JSON.stringify(session.jsonData, null, 2);
+    startWithSession(session);
+  } else if (action === 'fill') {
+    currentSessionId = session.id;
+    document.getElementById('session-title').value = session.title || '';
+    document.getElementById('yt-url').value = session.videoUrl || '';
+    document.getElementById('json-paste').value = JSON.stringify(session.jsonData, null, 2);
+    clearError();
+  } else if (action === 'delete') {
+    deleteSession(id);
+  }
+});
+
+document.getElementById('btn-save-current').addEventListener('click', () => {
+  persistCurrentSession();
 });
 
 document.getElementById('btn-back-setup').addEventListener('click', () => {
@@ -767,7 +997,7 @@ document.getElementById('btn-back-setup').addEventListener('click', () => {
   }
   document.getElementById('player-screen').style.display = 'none';
   document.getElementById('setup-screen').style.display = 'flex';
-  syncSavedUi();
+  renderSavedList();
 });
 
 function initYouTubePlayer(videoId) {
@@ -802,12 +1032,17 @@ function createPlayer(videoId) {
       rel: 0,
       modestbranding: 1,
       fs: 0,
-      disablekb: 1
+      disablekb: 1,
+      playsinline: 1,
+      origin: window.location.origin
     },
     events: {
       'onReady': () => {
         if (pollingTimer) clearInterval(pollingTimer);
         pollingTimer = setInterval(updateUI, 100);
+      },
+      'onError': (event) => {
+        updateProgress(event.data);
       },
       'onStateChange': (event) => {
         const btn = document.getElementById('btn-play');
@@ -831,24 +1066,27 @@ document.getElementById('btn-next').addEventListener('click', () => {
   if (ytPlayer) ytPlayer.seekTo(ytPlayer.getCurrentTime() + 5, true);
 });
 
-function updateDelayPersist() {
-  document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
-  const saved = readSavedSession();
-  if (saved) {
-    saved.delayOffset = delayOffset;
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (_) {}
-  }
-}
-
 document.getElementById('btn-delay-minus').addEventListener('click', () => {
   delayOffset -= 0.5;
-  updateDelayPersist();
+  document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
+  persistCurrentSession();
 });
 
 document.getElementById('btn-delay-plus').addEventListener('click', () => {
   delayOffset += 0.5;
-  updateDelayPersist();
+  document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
+  persistCurrentSession();
 });
+
+function applyPointerSpeed(nextSpeed) {
+  pointerSpeed = Math.min(2.0, Math.max(0.5, Number(nextSpeed.toFixed(1))));
+  document.getElementById('speed-val').textContent = pointerSpeed.toFixed(1) + 'x';
+  persistCurrentSession();
+}
+
+document.getElementById('btn-speed-minus').addEventListener('click', () => applyPointerSpeed(pointerSpeed - 0.1));
+document.getElementById('btn-speed-plus').addEventListener('click', () => applyPointerSpeed(pointerSpeed + 0.1));
+document.getElementById('btn-speed-reset').addEventListener('click', () => applyPointerSpeed(1.0));
 
 document.getElementById('toggle-text').addEventListener('click', (e) => {
   showText = !showText;
@@ -885,7 +1123,7 @@ document.getElementById('toggle-highlight').addEventListener('click', (e) => {
   }
 });
 
-syncSavedUi();
+renderSavedList();
 </script>
 </body>
 </html>
