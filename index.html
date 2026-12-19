@@ -55,6 +55,20 @@ input[type="text"]:focus, textarea:focus {
   box-shadow: 0 0 0 3px rgba(139,92,246,0.2);
 }
 .hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
+
+.error-banner {
+  display: none;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+.error-banner.show { display: block; }
+
 .setup-actions {
   display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px;
 }
@@ -291,6 +305,7 @@ rt {
     <input type="text" id="yt-url" placeholder="https://www.youtube.com/watch?v=...">
   </div>
 
+  <div class="error-banner" id="error-banner"></div>
   <span class="saved-status" id="saved-status"></span>
 
   <div class="setup-actions">
@@ -351,6 +366,27 @@ let showText = true;
 let showFurigana = true;
 let showMm = true;
 let autoHighlight = true;
+
+function showError(msg) {
+  const el = document.getElementById('error-banner');
+  el.textContent = msg;
+  el.classList.add('show');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function clearError() {
+  const el = document.getElementById('error-banner');
+  el.textContent = '';
+  el.classList.remove('show');
+}
+
+function cleanJsonText(raw) {
+  return String(raw || '')
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/,\s*([}\]])/g, '$1')
+    .trim();
+}
 
 function getYouTubeId(url) {
   if (!url) return '';
@@ -513,13 +549,21 @@ function syncSavedUi() {
 async function loadJsonSource() {
   const fileInput = document.getElementById('json-file');
   if (fileInput.files && fileInput.files[0]) {
-    const text = await fileInput.files[0].text();
-    return JSON.parse(text);
+    const text = cleanJsonText(await fileInput.files[0].text());
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(`JSON File format မှားနေပါသည်: ${e.message}`);
+    }
   }
 
-  const pasted = document.getElementById('json-paste').value.trim();
+  const pasted = cleanJsonText(document.getElementById('json-paste').value);
   if (pasted) {
-    return JSON.parse(pasted);
+    try {
+      return JSON.parse(pasted);
+    } catch (e) {
+      throw new Error(`JSON Paste format မှားနေပါသည်: ${e.message}`);
+    }
   }
 
   const path = document.getElementById('json-path').value.trim();
@@ -611,4 +655,237 @@ function updateCueHighlight(cueIndex, adjustedTime) {
 
     if (currentUnitIdx === -1 && ratio > 0 && units.length > 0) {
       const fallbackIdx = Math.min(units.length - 1, Math.floor(ratio * units.length));
-      units[fallbackIdx].classList.ad
+      units[fallbackIdx].classList.add('current');
+    }
+  });
+}
+
+function updateUI() {
+  if (!ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') return;
+
+  const time = ytPlayer.getCurrentTime();
+  const adjustedTime = time + delayOffset;
+  let newIndex = -1;
+
+  for (let i = 0; i < cues.length; i++) {
+    if (adjustedTime >= cues[i].start && adjustedTime < cues[i].end) {
+      newIndex = i;
+      break;
+    }
+  }
+
+  if (newIndex !== activeCueIndex) {
+    activeCueIndex = newIndex;
+
+    document.querySelectorAll('.cue-item').forEach((el, i) => {
+      if (i === activeCueIndex) {
+        el.classList.add('active');
+        scrollCueIntoList(el);
+      } else {
+        el.classList.remove('active');
+      }
+    });
+    updateProgress();
+  }
+
+  updateCueHighlight(activeCueIndex, adjustedTime);
+}
+
+function updateProgress() {
+  const prog = document.getElementById('progress-text');
+  prog.textContent = `${activeCueIndex >= 0 ? activeCueIndex + 1 : 0} / ${cues.length}`;
+}
+
+function jumpToCue(sec) {
+  if (ytPlayer && typeof ytPlayer.seekTo === 'function') {
+    ytPlayer.seekTo(sec, true);
+    if (ytPlayer.getPlayerState() !== 1) ytPlayer.playVideo();
+  }
+}
+
+function startWithData(jsonData, overrideUrl = '', initialDelay = 0) {
+  clearError();
+  const inputUrl = (overrideUrl || document.getElementById('yt-url').value || '').trim();
+  const videoUrl = inputUrl || jsonData.youtubeUrl || '';
+  const videoId = getYouTubeId(videoUrl);
+
+  if (!videoId) {
+    showError('YouTube Link ထည့်ပေးပါ (သို့မဟုတ် JSON ထဲတွင် youtubeUrl ထည့်ပေးပါ)။');
+    return;
+  }
+
+  cues = normalizeCues(jsonData);
+  if (cues.length === 0) {
+    showError('JSON ထဲတွင် cues မပါဝင်ပါ။');
+    return;
+  }
+
+  activeCueIndex = -1;
+  delayOffset = Number(initialDelay) || 0;
+  document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
+  document.getElementById('yt-url').value = videoUrl;
+
+  saveSession(jsonData, videoUrl);
+
+  document.getElementById('setup-screen').style.display = 'none';
+  document.getElementById('player-screen').style.display = 'flex';
+
+  initYouTubePlayer(videoId);
+  renderCues();
+}
+
+document.getElementById('btn-start').addEventListener('click', async () => {
+  clearError();
+  try {
+    const jsonData = await loadJsonSource();
+    startWithData(jsonData);
+  } catch (err) {
+    showError(err.message || 'Start လုပ်မရပါ။ JSON format ကို ပြန်စစ်ပေးပါ။');
+  }
+});
+
+document.getElementById('btn-resume').addEventListener('click', () => {
+  clearError();
+  const saved = readSavedSession();
+  if (!saved) return;
+  document.getElementById('json-paste').value = JSON.stringify(saved.jsonData, null, 2);
+  startWithData(saved.jsonData, saved.videoUrl, saved.delayOffset);
+});
+
+document.getElementById('btn-clear-saved').addEventListener('click', () => {
+  clearError();
+  clearSavedSession();
+});
+
+document.getElementById('btn-back-setup').addEventListener('click', () => {
+  if (pollingTimer) {
+    clearInterval(pollingTimer);
+    pollingTimer = null;
+  }
+  if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') {
+    ytPlayer.pauseVideo();
+  }
+  document.getElementById('player-screen').style.display = 'none';
+  document.getElementById('setup-screen').style.display = 'flex';
+  syncSavedUi();
+});
+
+function initYouTubePlayer(videoId) {
+  if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+    ytPlayer.loadVideoById(videoId);
+    if (pollingTimer) clearInterval(pollingTimer);
+    pollingTimer = setInterval(updateUI, 100);
+    return;
+  }
+
+  if (!document.getElementById('yt-api')) {
+    const tag = document.createElement('script');
+    tag.id = 'yt-api';
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+
+    window.onYouTubeIframeAPIReady = () => {
+      createPlayer(videoId);
+    };
+  } else if (window.YT && window.YT.Player) {
+    createPlayer(videoId);
+  }
+}
+
+function createPlayer(videoId) {
+  ytPlayer = new YT.Player('yt-player', {
+    height: '100%',
+    width: '100%',
+    videoId: videoId,
+    playerVars: {
+      controls: 0,
+      rel: 0,
+      modestbranding: 1,
+      fs: 0,
+      disablekb: 1
+    },
+    events: {
+      'onReady': () => {
+        if (pollingTimer) clearInterval(pollingTimer);
+        pollingTimer = setInterval(updateUI, 100);
+      },
+      'onStateChange': (event) => {
+        const btn = document.getElementById('btn-play');
+        btn.textContent = event.data === 1 ? '⏸' : '▶';
+      }
+    }
+  });
+}
+
+document.getElementById('btn-play').addEventListener('click', () => {
+  if (!ytPlayer) return;
+  if (ytPlayer.getPlayerState() === 1) ytPlayer.pauseVideo();
+  else ytPlayer.playVideo();
+});
+
+document.getElementById('btn-prev').addEventListener('click', () => {
+  if (ytPlayer) ytPlayer.seekTo(Math.max(0, ytPlayer.getCurrentTime() - 5), true);
+});
+
+document.getElementById('btn-next').addEventListener('click', () => {
+  if (ytPlayer) ytPlayer.seekTo(ytPlayer.getCurrentTime() + 5, true);
+});
+
+function updateDelayPersist() {
+  document.getElementById('delay-val').textContent = delayOffset.toFixed(1) + 's';
+  const saved = readSavedSession();
+  if (saved) {
+    saved.delayOffset = delayOffset;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch (_) {}
+  }
+}
+
+document.getElementById('btn-delay-minus').addEventListener('click', () => {
+  delayOffset -= 0.5;
+  updateDelayPersist();
+});
+
+document.getElementById('btn-delay-plus').addEventListener('click', () => {
+  delayOffset += 0.5;
+  updateDelayPersist();
+});
+
+document.getElementById('toggle-text').addEventListener('click', (e) => {
+  showText = !showText;
+  e.target.classList.toggle('active', showText);
+  document.querySelectorAll('.cue-main-text').forEach(el => {
+    el.style.display = showText ? 'block' : 'none';
+  });
+});
+
+document.getElementById('toggle-furigana').addEventListener('click', (e) => {
+  showFurigana = !showFurigana;
+  e.target.classList.toggle('active', showFurigana);
+  document.querySelectorAll('.cue-main-text').forEach(el => {
+    el.classList.toggle('hide-furigana', !showFurigana);
+  });
+});
+
+document.getElementById('toggle-mm').addEventListener('click', (e) => {
+  showMm = !showMm;
+  e.target.classList.toggle('active', showMm);
+  document.querySelectorAll('.cue-sub-text').forEach(el => {
+    el.style.display = showMm && el.textContent.trim() ? 'block' : 'none';
+  });
+});
+
+document.getElementById('toggle-highlight').addEventListener('click', (e) => {
+  autoHighlight = !autoHighlight;
+  e.target.classList.toggle('active', autoHighlight);
+  document.querySelectorAll('.cue-main-text').forEach(el => {
+    el.classList.toggle('no-highlight', !autoHighlight);
+  });
+  if (!autoHighlight) {
+    document.querySelectorAll('.hl-unit').forEach(u => u.classList.remove('spoken', 'current'));
+  }
+});
+
+syncSavedUi();
+</script>
+</body>
+</html>
