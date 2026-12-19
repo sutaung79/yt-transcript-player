@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>YouTube Transcript Player</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f0c17;
+  --panel: #1a1625;
+  --panel-2: #221b30;
+  --border: #2e2540;
+  --text: #f1edf7;
+  --muted: #9b92b0;
+  --accent: #8b5cf6;
+  --accent-hover: #a78bfa;
+  --highlight-bg: rgba(139, 92, 246, 0.28);
+  --highlight-text: #c4b5fd;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body {
+  margin: 0; padding: 0; background: var(--bg); color: var(--text);
+  font-family: 'Inter', 'Noto Sans Myanmar', 'Noto Sans JP', sans-serif;
+  height: 100dvh;
+  overflow: hidden;
+}
+body {
+  display: flex; flex-direction: column; align-items: center;
+}
+
+#setup-screen {
+  display: flex; flex-direction: column; width: 100%; max-width: 900px;
+  padding: calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+  gap: 16px; overflow-y: auto; height: 100dvh;
+  -webkit-overflow-scrolling: touch;
+}
+#setup-screen h1 { text-align: center; margin: 0 0 6px; color: var(--accent); font-size: clamp(22px, 5vw, 32px); }
+.input-group { display: flex; flex-direction: column; gap: 6px; }
+.input-group label { font-size: 13px; color: var(--muted); font-weight: 500; }
+input[type="text"], input[type="file"], textarea {
+  width: 100%; background: var(--panel); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; color: var(--text);
+  font-family: inherit; font-size: 14px; outline: none; transition: 0.2s;
+}
+textarea {
+  min-height: 120px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+}
+input[type="text"]:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(139,92,246,0.2);
+}
+.hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.setup-actions {
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 4px;
+}
+.btn-main {
+  flex: 1;
+  min-width: 180px;
+  background: var(--accent); color: white; border: none; border-radius: 10px;
+  padding: 13px 16px; font-size: 15px; font-weight: 600; cursor: pointer;
+  transition: 0.2s;
+}
+.btn-main:hover { background: var(--accent-hover); }
+.btn-secondary {
+  background: var(--panel); color: var(--text); border: 1px solid var(--border);
+  border-radius: 10px; padding: 13px 14px; font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: 0.2s;
+}
+.btn-secondary:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-2); }
+.btn-secondary:disabled { opacity: 0.45; cursor: not-allowed; }
+.saved-status { font-size: 12px; color: var(--highlight-text); }
+
+#player-screen {
+  display: none;
+  flex-direction: row;
+  width: 100%;
+  max-width: 1440px;
+  height: 100dvh;
+  overflow: hidden;
+  padding: calc(12px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(12px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+  gap: 20px;
+}
+
+.left-pane {
+  width: 44%;
+  min-width: 340px;
+  max-width: 560px;
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+}
+
+.right-pane {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.video-container {
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: #000;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  flex-shrink: 0;
+}
+#yt-player { width: 100%; height: 100%; }
+
+.controls-bar {
+  display: flex; align-items: center; justify-content: center; gap: 14px; padding: 2px 0;
+}
+.ctrl-btn {
+  background: var(--panel); border: 1px solid var(--border); color: var(--text);
+  width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center;
+  justify-content: center; cursor: pointer; transition: 0.2s; font-size: 16px;
+  touch-action: manipulation;
+}
+.ctrl-btn:hover { background: var(--panel-2); border-color: var(--accent); }
+.ctrl-btn.play-btn { width: 54px; height: 54px; background: var(--accent); border: none; font-size: 21px; }
+.ctrl-btn.play-btn:hover { background: var(--accent-hover); transform: scale(1.04); }
+
+.sub-controls {
+  display: flex; flex-direction: column; gap: 10px;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  padding: 12px 14px;
+}
+.tags { display: flex; gap: 8px; flex-wrap: wrap; }
+.tag {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--muted);
+  padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+  cursor: pointer; transition: 0.2s; white-space: nowrap; flex-shrink: 0;
+  touch-action: manipulation;
+}
+.tag.active, .tag:hover { background: var(--accent); color: white; border-color: var(--accent); }
+.delay-controls { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.delay-btn-group { display: flex; gap: 8px; align-items: center; }
+.delay-btn {
+  background: var(--panel-2); border: 1px solid var(--border); color: var(--text);
+  padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; transition: 0.2s;
+  touch-action: manipulation;
+}
+.delay-btn:hover { border-color: var(--accent); }
+.delay-val { font-size: 13px; font-weight: 600; width: 48px; text-align: center; }
+
+.transcript-header {
+  display: flex; justify-content: space-between; align-items: center;
+  color: var(--muted); font-size: 13px; padding: 2px 4px;
+  flex-shrink: 0;
+}
+.btn-mini {
+  background: var(--panel); border: 1px solid var(--border); color: var(--text);
+  padding: 5px 11px; border-radius: 8px; cursor: pointer; font-size: 12px;
+  touch-action: manipulation;
+}
+.btn-mini:hover { border-color: var(--accent); }
+.transcript-list {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 4px 96px 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+.transcript-list::-webkit-scrollbar { width: 8px; }
+.transcript-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+.cue-item {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px 16px; display: flex; flex-direction: column; gap: 8px;
+  transition: 0.2s; cursor: pointer;
+}
+.cue-item:hover { border-color: var(--accent); }
+.cue-item.active {
+  border-color: var(--accent); box-shadow: 0 0 0 2px rgba(139,92,246,0.3);
+}
+.cue-time { font-size: 12px; color: var(--muted); font-weight: 600; }
+
+.cue-main-text {
+  font-size: 19px; font-weight: 600; line-height: 2.1; letter-spacing: 0.2px;
+  color: var(--text); overflow-wrap: anywhere;
+}
+ruby { ruby-align: center; }
+rt {
+  font-size: 11px; font-weight: 500; color: var(--muted);
+  letter-spacing: 0; user-select: none;
+}
+.cue-main-text.hide-furigana rt { display: none; }
+
+.hl-unit {
+  border-radius: 5px; padding: 1px 1px;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+.hl-unit.spoken { color: var(--highlight-text); }
+.hl-unit.current {
+  background: var(--highlight-bg); color: #ffffff;
+  box-shadow: 0 0 0 1px rgba(167, 139, 250, 0.45);
+}
+.cue-main-text.no-highlight .hl-unit {
+  background: transparent !important; color: inherit !important; box-shadow: none !important;
+}
+
+.cue-sub-text {
+  color: #a78bfa; font-size: 14px; line-height: 1.65;
+  padding-top: 8px; border-top: 1px solid rgba(46, 37, 64, 0.7);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  #player-screen {
+    flex-direction: column;
+    padding: calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));
+    gap: 8px;
+  }
+  .left-pane {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    height: auto;
+    overflow: visible;
+    gap: 8px;
+  }
+  .video-container {
+    width: 100%;
+    max-height: 29dvh;
+    border-radius: 12px;
+  }
+  .controls-bar { gap: 10px; padding: 0; }
+  .ctrl-btn { width: 38px; height: 38px; font-size: 15px; }
+  .ctrl-btn.play-btn { width: 46px; height: 46px; font-size: 18px; }
+  .sub-controls { padding: 8px 10px; gap: 8px; border-radius: 12px; }
+  .tags {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .tags::-webkit-scrollbar { display: none; }
+  .cue-item { padding: 12px 14px; gap: 6px; }
+  .cue-main-text { font-size: 17px; line-height: 2.05; }
+  .cue-sub-text { font-size: 13.5px; }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+  #player-screen { flex-direction: row; gap: 12px; }
+  .left-pane { width: 46%; height: 100%; overflow-y: auto; }
+  .video-container { max-height: 56dvh; }
+}
+</style>
+</head>
+<body>
+
+<div id="setup-screen">
+  <h1>🎬 YouTube Transcript Player</h1>
+
+  <div class="input-group">
+    <label>Transcript + Translation JSON File Path (သို့မဟုတ် File ရွေးပါ)</label>
+    <input type="text" id="json-path" value="./transcript.json" placeholder="./transcript.json">
+    <span class="hint">Local server သို့မဟုတ် GitHub Pages ပေါ်မှာ path မှ ဖတ်ယူမည်။ File Picker သို့မဟုတ် အောက်က JSON Paste box ကိုလည်း သုံးနိုင်ပါသည်။</span>
+  </div>
+
+  <div class="input-group">
+    <label>JSON File ရွေးချယ်ရန် (Optional)</label>
+    <input type="file" id="json-file" accept=".json,application/json">
+  </div>
+
+  <div class="input-group">
+    <label>JSON Paste (ဖိုင်မသိမ်းဘဲ တိုက်ရိုက် Copy / Paste ထည့်ရန်)</label>
+    <textarea id="json-paste" placeholder='{"youtubeUrl":"https://www.youtube.com/watch?v=...","cues":[{"start":0,"end":5,"jp":"...","mm":"...","furigana":{}}]}'></textarea>
+  </div>
+
+  <div class="input-group">
+    <label>YouTube Link (JSON ထဲတွင် မပါပါက ထည့်ရန်)</label>
+    <input type="text" id="yt-url" placeholder="https://www.youtube.com/watch?v=...">
+  </div>
+
+  <span class="saved-status" id="saved-status"></span>
+
+  <div class="setup-actions">
+    <button class="btn-main" id="btn-start">Start Player</button>
+    <button class="btn-secondary" id="btn-resume" disabled>Resume Last Saved</button>
+    <button class="btn-secondary" id="btn-clear-saved" disabled>Clear Saved</button>
+  </div>
+</div>
+
+<div id="player-screen">
+  <div class="left-pane">
+    <div class="video-container">
+      <div id="yt-player"></div>
+    </div>
+
+    <div class="controls-bar">
+      <button class="ctrl-btn" id="btn-prev" title="-5s">⏮</button>
+      <button class="ctrl-btn play-btn" id="btn-play">▶</button>
+      <button class="ctrl-btn" id="btn-next" title="+5s">⏭</button>
+    </div>
+
+    <div class="sub-controls">
+      <div class="tags">
+        <div class="tag active" id="toggle-text">Show/Hide JP</div>
+        <div class="tag active" id="toggle-furigana">Show/Hide Furigana</div>
+        <div class="tag active" id="toggle-mm">Show/Hide MM</div>
+        <div class="tag active" id="toggle-highlight">Auto Highlight</div>
+      </div>
+      <div class="delay-controls">
+        <span class="hint">Subtitle Delay</span>
+        <div class="delay-btn-group">
+          <button class="delay-btn" id="btn-delay-minus">- 0.5s</button>
+          <span class="delay-val" id="delay-val">0.0s</span>
+          <button class="delay-btn" id="btn-delay-plus">+ 0.5s</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-pane">
+    <div class="transcript-header">
+      <span id="progress-text">0 / 0</span>
+      <button class="btn-mini" id="btn-back-setup">Change JSON</button>
+    </div>
+    <div class="transcript-list" id="transcript-list"></div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'yt_transcript_player_last_session_v1';
+
+let ytPlayer;
+let cues = [];
+let activeCueIndex = -1;
+let pollingTimer = null;
+let delayOffset = 0;
+let showText = true;
+let showFurigana = true;
+let showMm = true;
+let autoHighlight = true;
+
+function getYouTubeId(url) {
+  if (!url) return '';
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+  const match = url.match(regExp);
+  return (match && match[2].length === 11) ? match[2] : url.trim();
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function escapeRegExp(str) {
+  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function splitIntoHighlightUnits(jpText, furiganaMap = {}) {
+  if (!jpText) return [];
+  const entries = Object.entries(furiganaMap)
+    .filter(([k, v]) => k && v)
+    .sort((a, b) => b[0].length - a[0].length);
+
+  const lookup = Object.fromEntries(entries);
+  const pattern = entries.length > 0
+    ? new RegExp(`(${entries.map(([k]) => escapeRegExp(k)).join('|')})`, 'g')
+    : null;
+
+  const rawChunks = [];
+  if (!pattern) {
+    rawChunks.push({ text: jpText, reading: null });
+  } else {
+    let lastIndex = 0;
+    for (const match of jpText.matchAll(pattern)) {
+      const word = match[0];
+      const idx = match.index;
+      if (idx > lastIndex) {
+        rawChunks.push({ text: jpText.slice(lastIndex, idx), reading: null });
+      }
+      rawChunks.push({ text: word, reading: lookup[word] });
+      lastIndex = idx + word.length;
+    }
+    if (lastIndex < jpText.length) {
+      rawChunks.push({ text: jpText.slice(lastIndex), reading: null });
+    }
+  }
+
+  const units = [];
+  for (const chunk of rawChunks) {
+    if (chunk.reading) {
+      units.push({ text: chunk.text, reading: chunk.reading, weight: Math.max(2, chunk.text.length) });
+    } else {
+      for (const ch of Array.from(chunk.text)) {
+        const isPunct = /[。、！？・「」『』（）\s]/.test(ch);
+        units.push({ text: ch, reading: null, weight: isPunct ? 0.35 : 1 });
+      }
+    }
+  }
+  return units;
+}
+
+function renderRubyHtml(jpText, furiganaMap = {}) {
+  const units = splitIntoHighlightUnits(jpText, furiganaMap);
+  return units.map((u, idx) => {
+    const inner = u.reading
+      ? `<ruby>${escapeHtml(u.text)}<rt>${escapeHtml(u.reading)}</rt></ruby>`
+      : escapeHtml(u.text);
+    return `<span class="hl-unit" data-unit-index="${idx}">${inner}</span>`;
+  }).join('');
+}
+
+function normalizeCues(data) {
+  const list = Array.isArray(data) ? data : (data.cues || []);
+  return list.map((item, idx) => {
+    const start = Number(item.start ?? 0);
+    const nextStart = list[idx + 1] ? Number(list[idx + 1].start ?? start + 5) : start + 5;
+    const end = item.end !== undefined ? Number(item.end) : nextStart;
+    const jp = item.jp || item.text || '';
+    const furigana = item.furigana || {};
+    const units = splitIntoHighlightUnits(jp, furigana);
+    const totalWeight = units.reduce((sum, u) => sum + u.weight, 0) || 1;
+    let acc = 0;
+    const weightedUnits = units.map(u => {
+      const startRatio = acc / totalWeight;
+      acc += u.weight;
+      const endRatio = acc / totalWeight;
+      return { ...u, startRatio, endRatio };
+    });
+
+    return {
+      id: item.id ?? idx + 1,
+      start,
+      end: end > start ? end : start + 5,
+      jp,
+      mm: item.mm || item.translation || '',
+      furigana,
+      words: Array.isArray(item.words) ? item.words : null,
+      units: weightedUnits
+    };
+  });
+}
+
+function readSavedSession() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.jsonData) return null;
+    return parsed;
+  } catch (_) {
+    return null;
+  }
+}
+
+function saveSession(jsonData, videoUrl) {
+  try {
+    const payload = {
+      savedAt: new Date().toISOString(),
+      videoUrl: videoUrl || '',
+      delayOffset,
+      jsonData
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    syncSavedUi();
+  } catch (_) {}
+}
+
+function clearSavedSession() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (_) {}
+  syncSavedUi();
+}
+
+function syncSavedUi() {
+  const saved = readSavedSession();
+  const statusEl = document.getElementById('saved-status');
+  const resumeBtn = document.getElementById('btn-resume');
+  const clearBtn = document.getElementById('btn-clear-saved');
+
+  if (!saved) {
+    statusEl.textContent = '';
+    resumeBtn.disabled = true;
+    clearBtn.disabled = true;
+    return;
+  }
+
+  const count = Array.isArray(saved.jsonData)
+    ? saved.jsonData.length
+    : (saved.jsonData.cues ? saved.jsonData.cues.length : 0);
+  const timeText = saved.savedAt ? new Date(saved.savedAt).toLocaleString() : '';
+  statusEl.textContent = `Saved session available (${count} cues${timeText ? ` · ${timeText}` : ''})`;
+  resumeBtn.disabled = false;
+  clearBtn.disabled = false;
+}
+
+async function loadJsonSource() {
+  const fileInput = document.getElementById('json-file');
+  if (fileInput.files && fileInput.files[0]) {
+    const text = await fileInput.files[0].text();
+    return JSON.parse(text);
+  }
+
+  const pasted = document.getElementById('json-paste').value.trim();
+  if (pasted) {
+    return JSON.parse(pasted);
+  }
+
+  const path = document.getElementById('json-path').value.trim();
+  if (!path) {
+    throw new Error('JSON file, Paste JSON သို့မဟုတ် file path ထည့်ပေးပါ။');
+  }
+
+  const res = await fetch(path);
+  if (!res.ok) {
+    throw new Error(`JSON file ဖတ်မရပါ (${res.status}): ${path}`);
+  }
+  return await res.json();
+}
+
+function renderCues() {
+  const list = document.getElementById('transcript-list');
+  list.innerHTML = '';
+
+  cues.forEach((cue, index) => {
+    const div = document.createElement('div');
+    div.className = `cue-item ${index === activeCueIndex ? 'active' : ''}`;
+    div.dataset.index = index;
+
+    const mins = Math.floor(cue.start / 60);
+    const secs = Math.floor(cue.start % 60);
+    const timeDisplay = `${mins}:${secs.toString().padStart(2, '0')}`;
+
+    const rubyContent = renderRubyHtml(cue.jp, cue.furigana);
+    const mainClasses = [
+      'cue-main-text',
+      showFurigana ? '' : 'hide-furigana',
+      autoHighlight ? '' : 'no-highlight'
+    ].filter(Boolean).join(' ');
+
+    div.innerHTML = `
+      <div class="cue-time">${timeDisplay}</div>
+      <div class="${mainClasses}" style="display: ${showText ? 'block' : 'none'}">${rubyContent}</div>
+      <div class="cue-sub-text" style="display: ${showMm && cue.mm ? 'block' : 'none'}">${escapeHtml(cue.mm)}</div>
+    `;
+
+    div.addEventListener('click', () => {
+      jumpToCue(cue.start);
+    });
+
+    list.appendChild(div);
+  });
+
+  updateProgress();
+}
+
+function scrollCueIntoList(el) {
+  const list = document.getElementById('transcript-list');
+  if (!list || !el) return;
+  const targetTop = el.offsetTop - list.offsetTop - (list.clientHeight / 2) + (el.clientHeight / 2);
+  list.scrollTo({
+    top: Math.max(0, targetTop),
+    behavior: 'smooth'
+  });
+}
+
+function updateCueHighlight(cueIndex, adjustedTime) {
+  const cueEls = document.querySelectorAll('.cue-item');
+  cueEls.forEach((el, idx) => {
+    const units = el.querySelectorAll('.hl-unit');
+    if (idx !== cueIndex || !autoHighlight) {
+      units.forEach(u => u.classList.remove('spoken', 'current'));
+      return;
+    }
+
+    const cue = cues[idx];
+    const duration = Math.max(0.2, cue.end - cue.start);
+    const ratio = Math.min(1, Math.max(0, (adjustedTime - cue.start) / duration));
+
+    let currentUnitIdx = -1;
+    cue.units.forEach((unit, uIdx) => {
+      const elUnit = units[uIdx];
+      if (!elUnit) return;
+      if (ratio >= unit.startRatio && ratio <= unit.endRatio) {
+        currentUnitIdx = uIdx;
+        elUnit.classList.add('current');
+        elUnit.classList.remove('spoken');
+      } else if (ratio > unit.endRatio) {
+        elUnit.classList.add('spoken');
+        elUnit.classList.remove('current');
+      } else {
+        elUnit.classList.remove('spoken', 'current');
+      }
+    });
+
+    if (currentUnitIdx === -1 && ratio > 0 && units.length > 0) {
+      const fallbackIdx = Math.min(units.length - 1, Math.floor(ratio * units.length));
+      units[fallbackIdx].classList.ad
